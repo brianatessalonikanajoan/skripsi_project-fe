@@ -11,6 +11,7 @@ import Register from './pages/Register';
 import AdminDashboard from './pages/AdminDashboard';
 import PendonorDashboard from './pages/PendonorDashboard';
 import apiService from './services/api';
+import AdminDonorSchedules from './pages/AdminDonorSchedules';
 
 // ==================== Protected Route Component ====================
 const ProtectedRoute = ({ children, requiredRole = null }) => {
@@ -156,6 +157,15 @@ function App() {
           element={
             <ProtectedRoute requiredRole="admin">
               <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/donor-schedules"
+          element={
+            <ProtectedRoute requiredRole="admin">
+              <AdminDonorSchedules />
             </ProtectedRoute>
           }
         />

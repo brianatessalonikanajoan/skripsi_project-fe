@@ -29,6 +29,7 @@ const PendonorDashboard = () => {
   const [showScheduleForm, setShowScheduleForm] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [donorHistories, setDonorHistories] = useState([]);
+  const [upcomingSchedules, setUpcomingSchedules] = useState([]);
   
   // Get current user
   const currentUser = apiService.auth.getUser();
@@ -60,7 +61,20 @@ const PendonorDashboard = () => {
       
       if (response.ok) {
         const histories = await response.json();
-        setDonorHistories(histories);
+        
+        // Pisahkan berdasarkan status
+        const upcoming = histories.filter(h => {
+          const status = typeof h.status === 'string' ? h.status : h.status?.toString() || '';
+          return status === 'Siap Donor' || status === 'siap_donor';
+        });
+        
+        const completed = histories.filter(h => {
+          const status = typeof h.status === 'string' ? h.status : h.status?.toString() || '';
+          return status === 'Selesai' || status === 'selesai' || status === 'Dibatalkan' || status === 'dibatalkan';
+        });
+        
+        setUpcomingSchedules(upcoming);
+        setDonorHistories(completed);
       }
       
       setError('');
@@ -235,13 +249,25 @@ const PendonorDashboard = () => {
           </div>
 
           <div className="bg-red-50 rounded-lg p-4 border-2 border-red-200">
-            <p className="text-sm text-gray-600 mb-1">Jadwal Donor</p>
-            <div className="flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-red-600" />
-              <p className="text-xl font-bold text-gray-900">
-                {formatDate(new Date())} {formatTime(new Date())}
-              </p>
-            </div>
+            <p className="text-sm text-gray-600 mb-1">Jadwal Donor Terdekat</p>
+            {upcomingSchedules.length > 0 ? (
+              <div className="flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-red-600" />
+                <div>
+                  <p className="text-lg font-bold text-gray-900">
+                    {formatDate(upcomingSchedules[0].tanggal_donor)}
+                  </p>
+                  <p className="text-sm text-gray-600">
+                    {formatTime(upcomingSchedules[0].tanggal_donor)} - {upcomingSchedules[0].lokasi}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-gray-400" />
+                <p className="text-base text-gray-500">Belum ada jadwal donor</p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -258,6 +284,11 @@ const PendonorDashboard = () => {
               <h3 className="text-lg font-bold text-gray-900">Riwayat Donasi</h3>
             </div>
             <p className="text-sm text-gray-600">Lihat riwayat donasi darah Anda</p>
+            {donorHistories.length > 0 && (
+              <p className="text-xs text-blue-600 font-medium mt-2">
+                {donorHistories.length} donasi tercatat
+              </p>
+            )}
           </button>
 
           <button 
@@ -268,9 +299,14 @@ const PendonorDashboard = () => {
               <div className="w-12 h-12 bg-white rounded-lg flex items-center justify-center">
                 <Calendar className="w-6 h-6 text-red-600" />
               </div>
-              <h3 className="text-lg font-bold text-white">Buat Jadwal Donor</h3>
+              <h3 className="text-lg font-bold text-white">Jadwal Donor</h3>
             </div>
-            <p className="text-sm text-red-100">Atur jadwal donor darah Anda</p>
+            <p className="text-sm text-red-100">Lihat & atur jadwal donor darah</p>
+            {upcomingSchedules.length > 0 && (
+              <p className="text-xs text-white font-medium mt-2">
+                {upcomingSchedules.length} jadwal aktif
+              </p>
+            )}
           </button>
 
           <button 
@@ -385,6 +421,7 @@ const PendonorDashboard = () => {
       {/* Schedule Form Modal */}
       {showScheduleForm && (
         <ScheduleDonorModal
+          schedules={upcomingSchedules}
           onClose={() => setShowScheduleForm(false)}
           onSuccess={() => {
             setShowScheduleForm(false);
@@ -567,12 +604,53 @@ const RequestBloodModal = ({ onClose, onSuccess }) => {
 };
 
 // ==================== Schedule Donor Modal Component ====================
-const ScheduleDonorModal = ({ onClose, onSuccess }) => {
+const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
+  const [viewMode, setViewMode] = useState('list'); // 'list' or 'create'
   const [selectedDate, setSelectedDate] = useState(null);
   const [selectedTime, setSelectedTime] = useState('09:00');
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const formatDate = (dateString) => {
+    if (!dateString) return '-';
+    const date = new Date(dateString);
+    const months = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ];
+    return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
+  };
+
+  const formatTime = (dateString) => {
+    if (!dateString) return '';
+    const date = new Date(dateString);
+    return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  };
+
+  const handleDeleteSchedule = async (scheduleId) => {
+    if (!confirm('Apakah Anda yakin ingin membatalkan jadwal ini?')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/donor-schedules/${scheduleId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        }
+      });
+
+      if (response.ok) {
+        onSuccess();
+      } else {
+        alert('Gagal membatalkan jadwal');
+      }
+    } catch (err) {
+      console.error('Error deleting schedule:', err);
+      alert('Gagal membatalkan jadwal');
+    }
+  };
 
   const timeSlots = [
     '09:00', '09:30', '10:00', '10:30', '11:00', '11:30',
@@ -703,98 +781,185 @@ const ScheduleDonorModal = ({ onClose, onSuccess }) => {
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-      <div className="bg-gray-200 rounded-3xl shadow-2xl max-w-lg w-full p-8">
+      <div className="bg-gray-200 rounded-3xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-8">
         {/* Header */}
-        <h2 className="text-3xl font-bold text-gray-900 mb-6">Buat Jadwal Donor</h2>
-
-        {/* Calendar Container */}
-        <div className="bg-white rounded-2xl shadow-lg p-6">
-          {/* Month Navigation */}
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-xl font-bold text-gray-900">
-              {monthNames[currentMonth.getMonth()]} {currentMonth.getFullYear()}
-            </h3>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handlePrevMonth}
-                className="w-8 h-8 flex items-center justify-center hover:bg-gray-100 rounded-lg transition"
-              >
-                ←
-              </button>
-              <button
-                type="button"
-                onClick={handleNextMonth}
-                className="w-8 h-8 flex items-center justify-center hover:bg-gray-100 rounded-lg transition"
-              >
-                →
-              </button>
-            </div>
-          </div>
-
-          {/* Day names */}
-          <div className="grid grid-cols-7 gap-2 mb-2">
-            {dayNames.map((day) => (
-              <div key={day} className="text-center text-sm font-medium text-gray-600 h-8 flex items-center justify-center">
-                {day}
-              </div>
-            ))}
-          </div>
-
-          {/* Calendar grid */}
-          <div className="grid grid-cols-7 gap-2 mb-6">
-            {renderCalendar()}
-          </div>
-
-          {/* Time Selection */}
-          <div className="mb-6">
-            <label className="block text-base font-semibold text-gray-900 mb-3">
-              Waktu
-            </label>
-            <select
-              value={selectedTime}
-              onChange={(e) => setSelectedTime(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-base"
-            >
-              {timeSlots.map((time) => (
-                <option key={time} value={time}>{time}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Error Message */}
-          {error && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-              <p className="text-sm text-red-800">{error}</p>
-            </div>
-          )}
-
-          {/* Submit Button */}
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-3xl font-bold text-gray-900">
+            {viewMode === 'list' ? 'Jadwal Donor Saya' : 'Buat Jadwal Donor'}
+          </h2>
           <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={loading || !selectedDate}
-            className="w-full py-4 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-xl font-bold text-lg transition"
-          >
-            {loading ? (
-              <span className="flex items-center justify-center gap-2">
-                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                Membuat Jadwal...
-              </span>
-            ) : (
-              'Buat Jadwal'
-            )}
-          </button>
-
-          {/* Cancel Button */}
-          <button
-            type="button"
             onClick={onClose}
-            className="w-full mt-3 py-3 text-gray-600 hover:text-gray-900 font-medium transition"
+            className="text-gray-400 hover:text-gray-600 transition"
           >
-            Batal
+            <X className="w-6 h-6" />
           </button>
         </div>
+
+        {viewMode === 'list' ? (
+          /* List View */
+          <div>
+            {/* Schedules List */}
+            {schedules.length === 0 ? (
+              <div className="bg-white rounded-2xl shadow-lg p-12 text-center">
+                <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <Calendar className="w-12 h-12 text-gray-300" />
+                </div>
+                <h4 className="text-xl font-bold text-gray-900 mb-2">Belum Ada Jadwal</h4>
+                <p className="text-gray-600 mb-6">Anda belum memiliki jadwal donor aktif</p>
+                <button
+                  onClick={() => setViewMode('create')}
+                  className="px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold transition"
+                >
+                  Buat Jadwal Baru
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {schedules.map((schedule) => (
+                  <div
+                    key={schedule.id}
+                    className="bg-white rounded-xl shadow-lg p-6 border-2 border-gray-200 hover:border-red-300 transition"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-start gap-4 flex-1">
+                        <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
+                          <Calendar className="w-6 h-6 text-red-600" />
+                        </div>
+                        <div className="flex-1">
+                          <h4 className="text-xl font-bold text-gray-900 mb-2">
+                            {formatDate(schedule.tanggal_donor)}
+                          </h4>
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 text-sm text-gray-600">
+                              <Clock className="w-4 h-4" />
+                              <span>{formatTime(schedule.tanggal_donor)}</span>
+                            </div>
+                            <div className="flex items-center gap-2 text-sm text-gray-600">
+                              <Calendar className="w-4 h-4" />
+                              <span>{schedule.lokasi}</span>
+                            </div>
+                          </div>
+                          {schedule.catatan && (
+                            <div className="mt-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                              <p className="text-sm text-gray-700">
+                                <span className="font-medium">Catatan:</span> {schedule.catatan}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => handleDeleteSchedule(schedule.id)}
+                        className="ml-4 p-2 text-red-600 hover:bg-red-50 rounded-lg transition"
+                        title="Batalkan jadwal"
+                      >
+                        <XCircle className="w-6 h-6" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                
+                {/* Add New Schedule Button */}
+                <button
+                  onClick={() => setViewMode('create')}
+                  className="w-full py-4 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold text-lg transition flex items-center justify-center gap-2"
+                >
+                  <Calendar className="w-5 h-5" />
+                  Tambah Jadwal Baru
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* Create View - Calendar */
+          <div className="bg-white rounded-2xl shadow-lg p-6">
+            {/* Month Navigation */}
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-bold text-gray-900">
+                {monthNames[currentMonth.getMonth()]} {currentMonth.getFullYear()}
+              </h3>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrevMonth}
+                  className="w-8 h-8 flex items-center justify-center hover:bg-gray-100 rounded-lg transition"
+                >
+                  ←
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  className="w-8 h-8 flex items-center justify-center hover:bg-gray-100 rounded-lg transition"
+                >
+                  →
+                </button>
+              </div>
+            </div>
+
+            {/* Day names */}
+            <div className="grid grid-cols-7 gap-2 mb-2">
+              {dayNames.map((day) => (
+                <div key={day} className="text-center text-sm font-medium text-gray-600 h-8 flex items-center justify-center">
+                  {day}
+                </div>
+              ))}
+            </div>
+
+            {/* Calendar grid */}
+            <div className="grid grid-cols-7 gap-2 mb-6">
+              {renderCalendar()}
+            </div>
+
+            {/* Time Selection */}
+            <div className="mb-6">
+              <label className="block text-base font-semibold text-gray-900 mb-3">
+                Waktu
+              </label>
+              <select
+                value={selectedTime}
+                onChange={(e) => setSelectedTime(e.target.value)}
+                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-base"
+              >
+                {timeSlots.map((time) => (
+                  <option key={time} value={time}>{time}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Error Message */}
+            {error && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+                <p className="text-sm text-red-800">{error}</p>
+              </div>
+            )}
+
+            {/* Submit Button */}
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={loading || !selectedDate}
+              className="w-full py-4 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-xl font-bold text-lg transition"
+            >
+              {loading ? (
+                <span className="flex items-center justify-center gap-2">
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  Membuat Jadwal...
+                </span>
+              ) : (
+                'Buat Jadwal'
+              )}
+            </button>
+
+            {/* Cancel Button */}
+            <button
+              type="button"
+              onClick={() => schedules.length > 0 ? setViewMode('list') : onClose()}
+              className="w-full mt-3 py-3 text-gray-600 hover:text-gray-900 font-medium transition"
+            >
+              {schedules.length > 0 ? 'Kembali' : 'Batal'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -845,9 +1010,9 @@ const DonorHistoryModal = ({ histories, onClose }) => {
     return status === 'Selesai' || status === 'selesai';
   }).length;
 
-  const scheduledCount = histories.filter(h => {
+  const cancelledCount = histories.filter(h => {
     const status = typeof h.status === 'string' ? h.status : h.status?.toString() || '';
-    return status === 'Siap Donor' || status === 'siap_donor';
+    return status === 'Dibatalkan' || status === 'dibatalkan';
   }).length;
 
   return (
@@ -886,24 +1051,18 @@ const DonorHistoryModal = ({ histories, onClose }) => {
             <div className="space-y-4">
               {/* Summary Card */}
               <div className="bg-gradient-to-r from-red-50 to-red-100 rounded-xl p-6 border-2 border-red-200">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   <div className="text-center">
-                    <p className="text-sm text-red-600 font-medium mb-1">Total Donasi</p>
+                    <p className="text-sm text-red-600 font-medium mb-1">Total Riwayat</p>
                     <p className="text-3xl font-bold text-red-700">{histories.length}</p>
                   </div>
                   <div className="text-center">
-                    <p className="text-sm text-red-600 font-medium mb-1">Selesai</p>
+                    <p className="text-sm text-green-600 font-medium mb-1">Selesai</p>
                     <p className="text-3xl font-bold text-green-600">{completedCount}</p>
                   </div>
                   <div className="text-center">
-                    <p className="text-sm text-red-600 font-medium mb-1">Terjadwal</p>
-                    <p className="text-3xl font-bold text-blue-600">{scheduledCount}</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-sm text-red-600 font-medium mb-1">Liter Darah</p>
-                    <p className="text-3xl font-bold text-red-700">
-                      {(completedCount * 0.45).toFixed(1)}L
-                    </p>
+                    <p className="text-sm text-gray-600 font-medium mb-1">Dibatalkan</p>
+                    <p className="text-3xl font-bold text-gray-600">{cancelledCount}</p>
                   </div>
                 </div>
               </div>
@@ -913,7 +1072,7 @@ const DonorHistoryModal = ({ histories, onClose }) => {
                 {histories.map((history, index) => {
                   const statusStr = getStatusText(history.status);
                   const isCompleted = statusStr === 'Selesai';
-                  const isScheduled = statusStr === 'Siap Donor';
+                  const isCancelled = statusStr === 'Dibatalkan';
                   
                   return (
                     <div
@@ -923,8 +1082,12 @@ const DonorHistoryModal = ({ histories, onClose }) => {
                       <div className="flex items-start justify-between mb-3">
                         <div className="flex items-start gap-4">
                           {/* Number Badge */}
-                          <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
-                            <span className="text-red-600 font-bold text-sm">{histories.length - index}</span>
+                          <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
+                            isCompleted ? 'bg-green-100' : isCancelled ? 'bg-red-100' : 'bg-gray-100'
+                          }`}>
+                            <span className={`font-bold text-sm ${
+                              isCompleted ? 'text-green-600' : isCancelled ? 'text-red-600' : 'text-gray-600'
+                            }`}>{histories.length - index}</span>
                           </div>
                           
                           {/* Info */}
@@ -965,9 +1128,9 @@ const DonorHistoryModal = ({ histories, onClose }) => {
                             <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
                               <CheckCircle className="w-6 h-6 text-green-600" />
                             </div>
-                          ) : isScheduled ? (
-                            <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
-                              <Calendar className="w-6 h-6 text-blue-600" />
+                          ) : isCancelled ? (
+                            <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
+                              <XCircle className="w-6 h-6 text-red-600" />
                             </div>
                           ) : (
                             <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center">
