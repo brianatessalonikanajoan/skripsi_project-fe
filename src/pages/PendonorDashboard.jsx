@@ -809,6 +809,7 @@ const RequestBloodModal = ({ onClose, onSuccess }) => {
 };
 
 // ==================== Schedule Donor Modal Component ====================
+// ==================== Updated Schedule Donor Modal Component ====================
 const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
   const [viewMode, setViewMode] = useState("list");
   const [selectedDate, setSelectedDate] = useState(null);
@@ -1003,11 +1004,11 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
       );
       date.setHours(0, 0, 0, 0);
 
-      const isPast = date < today;
       const isSunday = date.getDay() === 0;
       const isSelected =
         selectedDate && date.toDateString() === selectedDate.toDateString();
       const isToday = date.toDateString() === today.toDateString();
+      const isPast = date < today;
 
       let buttonClass = "h-12 rounded-lg text-base font-medium transition ";
 
@@ -1016,7 +1017,8 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
       } else if (isSunday) {
         buttonClass += "text-red-500 cursor-not-allowed";
       } else if (isPast) {
-        buttonClass += "text-gray-300 cursor-not-allowed";
+        // PERUBAHAN: Tanggal masa lalu tetap bisa dipilih (untuk input riwayat)
+        buttonClass += "text-gray-500 hover:bg-gray-100";
       } else if (isToday) {
         buttonClass += "text-red-500 hover:bg-gray-100";
       } else {
@@ -1027,8 +1029,8 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
         <button
           key={day}
           type="button"
-          onClick={() => !isPast && !isSunday && handleDateSelect(day)}
-          disabled={isPast || isSunday}
+          onClick={() => !isSunday && handleDateSelect(day)}
+          disabled={isSunday}
           className={buttonClass}
         >
           {day}
@@ -1133,6 +1135,12 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
           </div>
         ) : (
           <div className="bg-white rounded-2xl shadow-lg p-6">
+            <div className="mb-4 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+              <p className="text-sm text-blue-800">
+                <span className="font-bold">💡 Info:</span> Anda dapat memilih tanggal masa lalu untuk mencatat riwayat donor sebelumnya. Jadwal di masa lalu akan otomatis berstatus "Selesai".
+              </p>
+            </div>
+
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-xl font-bold text-gray-900">
                 {monthNames[currentMonth.getMonth()]}{" "}
