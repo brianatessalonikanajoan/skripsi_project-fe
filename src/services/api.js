@@ -4,21 +4,22 @@
  * Blood Donor Management System
  */
 
-import axios from 'axios';
+import axios from "axios";
 
 // ==================== Configuration ====================
 
 // Get API URL from environment variables
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:8000/api";
 
 /**
  * Create axios instance with default config
  */
 const axiosInstance = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: API_BASE_URL, // set base url API
   timeout: 30000, // 30 seconds
   headers: {
-    'Content-Type': 'application/json',
+    "Content-Type": "application/json", // format body req adalah JSON
   },
 });
 
@@ -30,20 +31,23 @@ const axiosInstance = axios.create({
  */
 axiosInstance.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('token');
+    // manipulasi semua req sebelum dikirim
+    const token = localStorage.getItem("token"); // get token from local storage
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+      // jika token ada tambahkan heade authorization
     }
-    
+
     // Log request in development
     if (import.meta.env.DEV) {
-      console.log('🚀 Request:', config.method.toUpperCase(), config.url);
+      console.log("🚀 Request:", config.method.toUpperCase(), config.url);
+      // log req jika sedang di development mode
     }
-    
+
     return config;
   },
   (error) => {
-    console.error('❌ Request Error:', error);
+    console.error("❌ Request Error:", error);
     return Promise.reject(error);
   }
 );
@@ -55,44 +59,48 @@ axiosInstance.interceptors.request.use(
 axiosInstance.interceptors.response.use(
   (response) => {
     if (import.meta.env.DEV) {
-      console.log('✅ Response:', response.config.url, response.status);
+      console.log("✅ Response:", response.config.url, response.status);
     }
     return response;
   },
   (error) => {
     if (error.response) {
       const { status, data } = error.response;
-      
+
       switch (status) {
         case 401:
-          console.error('🔒 Unauthorized - Logging out...');
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-          window.location.href = '/login';
+          console.error("🔒 Unauthorized - Logging out...");
+          localStorage.removeItem("token");
+          localStorage.removeItem("user");
+          window.location.href = "/login";
           break;
-          
+
         case 403:
-          console.error('🚫 Forbidden:', data.detail || 'Access denied');
+          console.error("🚫 Forbidden:", data.detail || "Access denied");
           break;
-          
+
         case 404:
-          console.error('🔍 Not Found:', error.config.url);
+          console.error("🔍 Not Found:", error.config.url);
+          // endpoint tidak ditemukan
           break;
-          
+
         case 500:
-          console.error('💥 Server Error:', data.detail || 'Internal server error');
+          console.error(
+            "💥 Server Error:",
+            data.detail || "Internal server error"
+          );
           break;
-          
+
         default:
-          console.error('❌ Error:', status, data.detail || error.message);
+          console.error("❌ Error:", status, data.detail || error.message);
       }
     } else if (error.request) {
-      console.error('📡 Network Error: Cannot connect to server');
-      console.error('Make sure backend is running at:', API_BASE_URL);
+      console.error("📡 Network Error: Cannot connect to server");
+      console.error("Make sure backend is running at:", API_BASE_URL);
     } else {
-      console.error('❌ Error:', error.message);
+      console.error("❌ Error:", error.message);
     }
-    
+
     return Promise.reject(error);
   }
 );
@@ -106,36 +114,44 @@ axiosInstance.interceptors.response.use(
  */
 export const handleApiError = (error) => {
   if (error.response) {
-    return error.response.data.detail || error.response.statusText || 'Terjadi kesalahan';
+    // error dari server
+    return (
+      error.response.data.detail ||
+      error.response.statusText ||
+      "Terjadi kesalahan"
+    );
   } else if (error.request) {
-    return 'Tidak dapat terhubung ke server. Pastikan backend berjalan.';
+    // error karena server tidak merespon
+    return "Tidak dapat terhubung ke server. Pastikan backend berjalan.";
   } else {
-    return error.message || 'Terjadi kesalahan tidak diketahui';
+    // error lain
+    return error.message || "Terjadi kesalahan tidak diketahui";
   }
 };
 
 // ==================== API Service Object ====================
 
 const apiService = {
-  
   // ==================== Authentication ====================
-  
+
   auth: {
     /**
      * Login user
      * @param {string} email - User email
      * @param {string} password - User password
      * @returns {Promise} Response with token and user data
+     * Mengirim email & password ke backend → backend mengembalikan JWT.
+     * Token disimpan di localStorage untuk authentikasi di setiap request berikutnya.
      */
     login: async (email, password) => {
-      const response = await axiosInstance.post('/login', { email, password });
-      
-      // Save token and user to localStorage
+      const response = await axiosInstance.post("/login", { email, password }); // API CALL
+
+      // Save token and user to localStorage (simpan token di local storage)
       if (response.data.access_token) {
-        localStorage.setItem('token', response.data.access_token);
-        localStorage.setItem('user', JSON.stringify(response.data.user));
+        localStorage.setItem("token", response.data.access_token);
+        localStorage.setItem("user", JSON.stringify(response.data.user));
       }
-      
+
       return response.data;
     },
 
@@ -143,9 +159,10 @@ const apiService = {
      * Register new user
      * @param {Object} userData - User registration data
      * @returns {Promise} Response with user data
+     * validasi data saat registrasi
      */
     register: async (userData) => {
-      const response = await axiosInstance.post('/register', userData);
+      const response = await axiosInstance.post("/register", userData); // API CALL
       return response.data;
     },
 
@@ -154,8 +171,8 @@ const apiService = {
      * @returns {Promise} Current user data
      */
     getCurrentUser: async () => {
-      const response = await axiosInstance.get('/me');
-      localStorage.setItem('user', JSON.stringify(response.data));
+      const response = await axiosInstance.get("/me"); // API CALL
+      localStorage.setItem("user", JSON.stringify(response.data));
       return response.data;
     },
 
@@ -163,8 +180,8 @@ const apiService = {
      * Logout user (client-side)
      */
     logout: () => {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
     },
 
     /**
@@ -172,7 +189,7 @@ const apiService = {
      * @returns {boolean} True if user has valid token
      */
     isAuthenticated: () => {
-      return !!localStorage.getItem('token');
+      return !!localStorage.getItem("token");
     },
 
     /**
@@ -180,11 +197,11 @@ const apiService = {
      * @returns {Object|null} User object or null
      */
     getUser: () => {
-      const userStr = localStorage.getItem('user');
+      const userStr = localStorage.getItem("user");
       try {
         return userStr ? JSON.parse(userStr) : null;
       } catch (error) {
-        console.error('Error parsing user data:', error);
+        console.error("Error parsing user data:", error);
         return null;
       }
     },
@@ -209,14 +226,14 @@ const apiService = {
   },
 
   // ==================== Dashboard ====================
-  
+
   dashboard: {
     /**
      * Get admin dashboard statistics
      * @returns {Promise} Dashboard stats
      */
     getAdminDashboard: async () => {
-      const response = await axiosInstance.get('/admin/dashboard');
+      const response = await axiosInstance.get("/admin/dashboard");
       return response.data;
     },
 
@@ -225,7 +242,7 @@ const apiService = {
      * @returns {Promise} Donor dashboard data
      */
     getDonorDashboard: async () => {
-      const response = await axiosInstance.get('/pendonor/dashboard');
+      const response = await axiosInstance.get("/pendonor/dashboard");
       return response.data;
     },
 
@@ -234,20 +251,20 @@ const apiService = {
      * @returns {Promise} System statistics
      */
     getStatistics: async () => {
-      const response = await axiosInstance.get('/admin/statistics');
+      const response = await axiosInstance.get("/admin/statistics");
       return response.data;
     },
   },
 
   // ==================== Blood Stock ====================
-  
+
   bloodStock: {
     /**
      * Get all blood stocks (Public access)
      * @returns {Promise} List of all blood stocks
      */
     getAll: async () => {
-      const response = await axiosInstance.get('/blood-stocks');
+      const response = await axiosInstance.get("/blood-stocks");
       return response.data;
     },
 
@@ -258,9 +275,12 @@ const apiService = {
      * @returns {Promise} Updated blood stock data
      */
     updateStock: async (bloodType, quantity) => {
-      const response = await axiosInstance.put(`/admin/blood-stocks/${bloodType}`, {
-        jumlah_kantong: quantity
-      });
+      const response = await axiosInstance.put(
+        `/admin/blood-stocks/${bloodType}`,
+        {
+          jumlah_kantong: quantity,
+        }
+      );
       return response.data;
     },
 
@@ -271,7 +291,7 @@ const apiService = {
      */
     getByType: async (bloodType) => {
       const stocks = await apiService.bloodStock.getAll();
-      return stocks.find(stock => stock.gol_darah === bloodType);
+      return stocks.find((stock) => stock.gol_darah === bloodType);
     },
 
     /**
@@ -280,7 +300,7 @@ const apiService = {
      */
     getCriticalStocks: async () => {
       const stocks = await apiService.bloodStock.getAll();
-      return stocks.filter(stock => stock.status === 'Kritis');
+      return stocks.filter((stock) => stock.status === "Kritis");
     },
 
     /**
@@ -289,14 +309,14 @@ const apiService = {
      */
     getLowStocks: async () => {
       const stocks = await apiService.bloodStock.getAll();
-      return stocks.filter(stock => 
-        stock.status === 'Kritis' || stock.status === 'Menipis'
+      return stocks.filter(
+        (stock) => stock.status === "Kritis" || stock.status === "Menipis"
       );
     },
   },
 
   // ==================== Blood Request ====================
-  
+
   bloodRequest: {
     /**
      * Get all blood requests
@@ -304,7 +324,7 @@ const apiService = {
      * @returns {Promise} List of blood requests
      */
     getAll: async () => {
-      const response = await axiosInstance.get('/blood-requests');
+      const response = await axiosInstance.get("/blood-requests");
       return response.data;
     },
 
@@ -314,7 +334,7 @@ const apiService = {
      * @returns {Promise} Created blood request
      */
     create: async (requestData) => {
-      const response = await axiosInstance.post('/blood-requests', requestData);
+      const response = await axiosInstance.post("/blood-requests", requestData);
       return response.data;
     },
 
@@ -326,10 +346,13 @@ const apiService = {
      * @returns {Promise} Updated blood request
      */
     updateStatus: async (requestId, status, catatan = null) => {
-      const response = await axiosInstance.put(`/admin/blood-requests/${requestId}`, {
-        status,
-        catatan_admin: catatan
-      });
+      const response = await axiosInstance.put(
+        `/admin/blood-requests/${requestId}`,
+        {
+          status,
+          catatan_admin: catatan,
+        }
+      );
       return response.data;
     },
 
@@ -339,7 +362,7 @@ const apiService = {
      */
     getPending: async () => {
       const requests = await apiService.bloodRequest.getAll();
-      return requests.filter(req => req.status === 'Pending');
+      return requests.filter((req) => req.status === "Pending");
     },
 
     /**
@@ -348,19 +371,19 @@ const apiService = {
      */
     getApproved: async () => {
       const requests = await apiService.bloodRequest.getAll();
-      return requests.filter(req => req.status === 'Disetujui');
+      return requests.filter((req) => req.status === "Disetujui");
     },
   },
 
   // ==================== User Management ====================
-  
+
   user: {
     /**
      * Get all pendonors (Admin only)
      * @returns {Promise} List of all pendonors
      */
     getAllPendonors: async () => {
-      const response = await axiosInstance.get('/admin/pendonors');
+      const response = await axiosInstance.get("/admin/pendonors");
       return response.data;
     },
 
@@ -369,7 +392,7 @@ const apiService = {
      * @returns {Promise} List of all users
      */
     getAllUsers: async () => {
-      const response = await axiosInstance.get('/admin/users');
+      const response = await axiosInstance.get("/admin/users");
       return response.data;
     },
 
@@ -379,7 +402,7 @@ const apiService = {
      * @returns {Promise} List of donor histories
      */
     getDonorHistories: async () => {
-      const response = await axiosInstance.get('/donor-histories');
+      const response = await axiosInstance.get("/donor-histories");
       return response.data;
     },
 
@@ -389,13 +412,16 @@ const apiService = {
      * @returns {Promise} Created donor history
      */
     createDonorHistory: async (historyData) => {
-      const response = await axiosInstance.post('/admin/donor-histories', historyData);
+      const response = await axiosInstance.post(
+        "/admin/donor-histories",
+        historyData
+      );
       return response.data;
     },
   },
 
   // ==================== Notifications (Admin Only) ====================
-  
+
   notifications: {
     /**
      * Test email system
@@ -403,7 +429,9 @@ const apiService = {
      * @returns {Promise} Response with success status
      */
     testEmail: async (email) => {
-      const response = await axiosInstance.post(`/admin/notifications/test-email?email=${encodeURIComponent(email)}`);
+      const response = await axiosInstance.post(
+        `/admin/notifications/test-email?email=${encodeURIComponent(email)}`
+      );
       return response.data;
     },
 
@@ -412,7 +440,9 @@ const apiService = {
      * @returns {Promise} Response with success message
      */
     triggerStockCheck: async () => {
-      const response = await axiosInstance.post('/admin/notifications/trigger-stock-check');
+      const response = await axiosInstance.post(
+        "/admin/notifications/trigger-stock-check"
+      );
       return response.data;
     },
 
@@ -421,7 +451,9 @@ const apiService = {
      * @returns {Promise} Response with success message
      */
     triggerReminders: async () => {
-      const response = await axiosInstance.post('/admin/notifications/trigger-reminders');
+      const response = await axiosInstance.post(
+        "/admin/notifications/trigger-reminders"
+      );
       return response.data;
     },
 
@@ -430,7 +462,9 @@ const apiService = {
      * @returns {Promise} Response with success message
      */
     triggerWeeklySummary: async () => {
-      const response = await axiosInstance.post('/admin/notifications/send-weekly-summary');
+      const response = await axiosInstance.post(
+        "/admin/notifications/send-weekly-summary"
+      );
       return response.data;
     },
 
@@ -439,7 +473,7 @@ const apiService = {
      * @returns {Promise} System status with scheduler info
      */
     getStatus: async () => {
-      const response = await axiosInstance.get('/admin/notifications/status');
+      const response = await axiosInstance.get("/admin/notifications/status");
       return response.data;
     },
 
@@ -453,14 +487,18 @@ const apiService = {
      * @returns {Promise} Response with success status
      */
     sendCustom: async (notificationData) => {
-      const response = await axiosInstance.post('/admin/notifications/send-custom', null, {
-        params: {
-          email: notificationData.email,
-          subject: notificationData.subject,
-          message: notificationData.message,
-          use_ai: notificationData.use_ai || false
+      const response = await axiosInstance.post(
+        "/admin/notifications/send-custom",
+        null,
+        {
+          params: {
+            email: notificationData.email,
+            subject: notificationData.subject,
+            message: notificationData.message,
+            use_ai: notificationData.use_ai || false,
+          },
         }
-      });
+      );
       return response.data;
     },
 
@@ -473,23 +511,23 @@ const apiService = {
      * @returns {Promise} Response with success count
      */
     sendBulk: async (recipients, subject, message, useAI = false) => {
-      const promises = recipients.map(email => 
+      const promises = recipients.map((email) =>
         apiService.notifications.sendCustom({
           email,
           subject,
           message,
-          use_ai: useAI
+          use_ai: useAI,
         })
       );
-      
+
       const results = await Promise.allSettled(promises);
-      const successful = results.filter(r => r.status === 'fulfilled').length;
-      const failed = results.filter(r => r.status === 'rejected').length;
-      
+      const successful = results.filter((r) => r.status === "fulfilled").length;
+      const failed = results.filter((r) => r.status === "rejected").length;
+
       return {
         total: recipients.length,
         successful,
-        failed
+        failed,
       };
     },
   },

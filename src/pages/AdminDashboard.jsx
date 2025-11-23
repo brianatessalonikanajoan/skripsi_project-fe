@@ -623,6 +623,9 @@ const AdminDashboard = () => {
                           <p className="text-sm text-gray-600 mb-2">
                             <strong>Keperluan:</strong> {request.keperluan}
                           </p>
+                          <p className="text-sm text-gray-600 mb-2">
+                            <strong>Nomor Pemohon:</strong> {request.nomor_pemohon}
+                          </p>
                           <div className="flex items-center gap-4 mb-2">
                             <span className={`text-xs font-medium px-2 py-1 rounded ${
                               isStockSufficient 

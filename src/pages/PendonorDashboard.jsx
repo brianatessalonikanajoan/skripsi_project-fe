@@ -4,25 +4,25 @@
  * src/pages/pendonor/PendonorDashboard.jsx
  */
 
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { 
-  Droplet, 
-  LogOut, 
+import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  Droplet,
+  LogOut,
   FileText,
   Calendar,
   AlertCircle,
   CheckCircle,
   Clock,
   XCircle,
-  X
-} from 'lucide-react';
-import apiService from '../services/api';
+  X,
+} from "lucide-react";
+import apiService from "../services/api";
 
 const PendonorDashboard = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [bloodStocks, setBloodStocks] = useState([]);
   const [myRequests, setMyRequests] = useState([]);
   const [showRequestForm, setShowRequestForm] = useState(false);
@@ -30,7 +30,7 @@ const PendonorDashboard = () => {
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [donorHistories, setDonorHistories] = useState([]);
   const [upcomingSchedules, setUpcomingSchedules] = useState([]);
-  
+
   // Get current user
   const currentUser = apiService.auth.getUser();
 
@@ -42,45 +42,189 @@ const PendonorDashboard = () => {
   const fetchDashboardData = async () => {
     try {
       setLoading(true);
-      
+
       // Fetch blood stocks
       const stocks = await apiService.bloodStock.getAll();
       setBloodStocks(stocks);
-      
+
       // Fetch my blood requests
       const requests = await apiService.bloodRequest.getAll();
       setMyRequests(requests);
-      
+
       // Fetch donor histories/schedules
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/donor-schedules`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
+      const token = localStorage.getItem("token");
+      const response = await fetch(
+        `${
+          import.meta.env.VITE_API_URL || "http://localhost:8000"
+        }/api/donor-schedules`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         }
-      });
-      
+      );
+
       if (response.ok) {
         const histories = await response.json();
-        
-        // Pisahkan berdasarkan status
-        const upcoming = histories.filter(h => {
-          const status = typeof h.status === 'string' ? h.status : h.status?.toString() || '';
-          return status === 'Siap Donor' || status === 'siap_donor';
+        const now = new Date();
+
+        // Debug: Log waktu sekarang
+        console.log("Waktu sekarang:", now.toISOString());
+
+        // Update status untuk jadwal yang sudah lewat
+        const schedulesToUpdate = [];
+        histories.forEach((h) => {
+          const status =
+            typeof h.status === "string"
+              ? h.status
+              : h.status?.toString() || "";
+
+          // Cek jika status masih "Siap Donor" dan waktu sudah lewat
+          if (
+            (status === "Siap Donor" || status === "siap_donor") &&
+            h.tanggal_donor
+          ) {
+            const scheduleDate = new Date(h.tanggal_donor);
+
+            // Debug log
+            console.log(`Jadwal ID ${h.id}:`, {
+              tanggal: h.tanggal_donor,
+              scheduleDateParsed: scheduleDate.toISOString(),
+              now: now.toISOString(),
+              isPast: scheduleDate < now,
+              status: status,
+            });
+
+            if (scheduleDate < now) {
+              console.log(`✅ Jadwal ID ${h.id} akan diupdate ke Selesai`);
+              schedulesToUpdate.push(h.id);
+            }
+          }
         });
-        
-        const completed = histories.filter(h => {
-          const status = typeof h.status === 'string' ? h.status : h.status?.toString() || '';
-          return status === 'Selesai' || status === 'selesai' || status === 'Dibatalkan' || status === 'dibatalkan';
-        });
-        
-        setUpcomingSchedules(upcoming);
-        setDonorHistories(completed);
+
+        console.log(
+          "Total jadwal yang akan diupdate:",
+          schedulesToUpdate.length
+        );
+
+        // Update status ke "Selesai" untuk jadwal yang sudah lewat
+        if (schedulesToUpdate.length > 0) {
+          console.log("Mulai update jadwal...");
+
+          const updateResults = await Promise.all(
+            schedulesToUpdate.map(async (scheduleId) => {
+              try {
+                const updateResponse = await fetch(
+                  `${
+                    import.meta.env.VITE_API_URL || "http://localhost:8000"
+                  }/api/donor-schedules/${scheduleId}`,
+                  {
+                    method: "PATCH",
+                    headers: {
+                      "Content-Type": "application/json",
+                      Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({
+                      status: "Selesai",
+                    }),
+                  }
+                );
+
+                console.log(`Update jadwal ${scheduleId}:`, {
+                  status: updateResponse.status,
+                  ok: updateResponse.ok,
+                });
+
+                if (!updateResponse.ok) {
+                  const errorText = await updateResponse.text();
+                  console.error(
+                    `Gagal update jadwal ${scheduleId}:`,
+                    errorText
+                  );
+                }
+
+                return updateResponse.ok;
+              } catch (err) {
+                console.error(`Error update jadwal ${scheduleId}:`, err);
+                return false;
+              }
+            })
+          );
+
+          console.log("Hasil update:", updateResults);
+
+          // Fetch ulang data setelah update
+          const updatedResponse = await fetch(
+            `${
+              import.meta.env.VITE_API_URL || "http://localhost:8000"
+            }/api/donor-schedules`,
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            }
+          );
+
+          if (updatedResponse.ok) {
+            const updatedHistories = await updatedResponse.json();
+
+            // Pisahkan berdasarkan status setelah update
+            const upcoming = updatedHistories.filter((h) => {
+              const status =
+                typeof h.status === "string"
+                  ? h.status
+                  : h.status?.toString() || "";
+              return status === "Siap Donor" || status === "siap_donor";
+            });
+
+            const completed = updatedHistories.filter((h) => {
+              const status =
+                typeof h.status === "string"
+                  ? h.status
+                  : h.status?.toString() || "";
+              return (
+                status === "Selesai" ||
+                status === "selesai" ||
+                status === "Dibatalkan" ||
+                status === "dibatalkan"
+              );
+            });
+
+            setUpcomingSchedules(upcoming);
+            setDonorHistories(completed);
+          }
+        } else {
+          // Tidak ada yang perlu diupdate, langsung pisahkan
+          const upcoming = histories.filter((h) => {
+            const status =
+              typeof h.status === "string"
+                ? h.status
+                : h.status?.toString() || "";
+            return status === "Siap Donor" || status === "siap_donor";
+          });
+
+          const completed = histories.filter((h) => {
+            const status =
+              typeof h.status === "string"
+                ? h.status
+                : h.status?.toString() || "";
+            return (
+              status === "Selesai" ||
+              status === "selesai" ||
+              status === "Dibatalkan" ||
+              status === "dibatalkan"
+            );
+          });
+
+          setUpcomingSchedules(upcoming);
+          setDonorHistories(completed);
+        }
       }
-      
-      setError('');
+
+      setError("");
     } catch (err) {
-      console.error('Error fetching dashboard data:', err);
-      setError('Gagal memuat data dashboard');
+      console.error("Error fetching dashboard data:", err);
+      setError("Gagal memuat data dashboard");
     } finally {
       setLoading(false);
     }
@@ -88,55 +232,55 @@ const PendonorDashboard = () => {
 
   const handleLogout = () => {
     apiService.auth.logout();
-    navigate('/login');
+    navigate("/login");
   };
 
   // Get stock status badge color
   const getStockBadgeClass = (status) => {
     switch (status) {
-      case 'Kritis':
-        return 'bg-red-100 text-red-800 border-red-300';
-      case 'Menipis':
-        return 'bg-yellow-100 text-yellow-800 border-yellow-300';
-      case 'Aman':
-        return 'bg-green-100 text-green-800 border-green-300';
+      case "Kritis":
+        return "bg-red-100 text-red-800 border-red-300";
+      case "Menipis":
+        return "bg-yellow-100 text-yellow-800 border-yellow-300";
+      case "Aman":
+        return "bg-green-100 text-green-800 border-green-300";
       default:
-        return 'bg-gray-100 text-gray-800 border-gray-300';
+        return "bg-gray-100 text-gray-800 border-gray-300";
     }
   };
 
   // Get stock card background
   const getStockCardClass = (status) => {
     switch (status) {
-      case 'Kritis':
-        return 'bg-red-50 border-red-300';
-      case 'Menipis':
-        return 'bg-yellow-50 border-yellow-300';
-      case 'Aman':
-        return 'bg-green-50 border-green-300';
+      case "Kritis":
+        return "bg-red-50 border-red-300";
+      case "Menipis":
+        return "bg-yellow-50 border-yellow-300";
+      case "Aman":
+        return "bg-green-50 border-green-300";
       default:
-        return 'bg-gray-50 border-gray-300';
+        return "bg-gray-50 border-gray-300";
     }
   };
 
   // Get request status badge
   const getRequestStatusBadge = (status) => {
     switch (status) {
-      case 'Pending':
+      case "Pending":
         return (
           <span className="inline-flex items-center gap-1 px-3 py-1 bg-yellow-100 text-yellow-800 rounded-full text-xs font-medium">
             <Clock className="w-3 h-3" />
             Pending
           </span>
         );
-      case 'Disetujui':
+      case "Disetujui":
         return (
           <span className="inline-flex items-center gap-1 px-3 py-1 bg-green-100 text-green-800 rounded-full text-xs font-medium">
             <CheckCircle className="w-3 h-3" />
             Disetujui
           </span>
         );
-      case 'Ditolak':
+      case "Ditolak":
         return (
           <span className="inline-flex items-center gap-1 px-3 py-1 bg-red-100 text-red-800 rounded-full text-xs font-medium">
             <XCircle className="w-3 h-3" />
@@ -154,20 +298,33 @@ const PendonorDashboard = () => {
 
   // Format date
   const formatDate = (dateString) => {
-    if (!dateString) return '-';
+    if (!dateString) return "-";
     const date = new Date(dateString);
     const months = [
-      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+      "Januari",
+      "Februari",
+      "Maret",
+      "April",
+      "Mei",
+      "Juni",
+      "Juli",
+      "Agustus",
+      "September",
+      "Oktober",
+      "November",
+      "Desember",
     ];
     return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
   };
 
   // Format time
   const formatTime = (dateString) => {
-    if (!dateString) return '-';
+    if (!dateString) return "-";
     const date = new Date(dateString);
-    return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   };
 
   if (loading) {
@@ -237,13 +394,13 @@ const PendonorDashboard = () => {
                 Selamat Datang,
               </h2>
               <p className="text-3xl font-bold text-red-600">
-                {currentUser?.nama || 'User'}
+                {currentUser?.nama || "User"}
               </p>
             </div>
             <div className="text-right bg-red-50 px-4 py-3 rounded-lg border-2 border-red-200">
               <p className="text-sm text-gray-600 mb-1">Golongan Darah</p>
               <p className="text-2xl font-bold text-red-600">
-                {currentUser?.gol_darah || '-'}
+                {currentUser?.gol_darah || "-"}
               </p>
             </div>
           </div>
@@ -258,14 +415,17 @@ const PendonorDashboard = () => {
                     {formatDate(upcomingSchedules[0].tanggal_donor)}
                   </p>
                   <p className="text-sm text-gray-600">
-                    {formatTime(upcomingSchedules[0].tanggal_donor)} - {upcomingSchedules[0].lokasi}
+                    {formatTime(upcomingSchedules[0].tanggal_donor)} -{" "}
+                    {upcomingSchedules[0].lokasi}
                   </p>
                 </div>
               </div>
             ) : (
               <div className="flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-gray-400" />
-                <p className="text-base text-gray-500">Belum ada jadwal donor</p>
+                <p className="text-base text-gray-500">
+                  Belum ada jadwal donor
+                </p>
               </div>
             )}
           </div>
@@ -273,7 +433,7 @@ const PendonorDashboard = () => {
 
         {/* Action Buttons */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          <button 
+          <button
             onClick={() => setShowHistoryModal(true)}
             className="bg-white hover:bg-gray-50 rounded-xl shadow-lg p-6 text-left transition border-2 border-transparent hover:border-red-300"
           >
@@ -281,9 +441,13 @@ const PendonorDashboard = () => {
               <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
                 <FileText className="w-6 h-6 text-blue-600" />
               </div>
-              <h3 className="text-lg font-bold text-gray-900">Riwayat Donasi</h3>
+              <h3 className="text-lg font-bold text-gray-900">
+                Riwayat Donasi
+              </h3>
             </div>
-            <p className="text-sm text-gray-600">Lihat riwayat donasi darah Anda</p>
+            <p className="text-sm text-gray-600">
+              Lihat riwayat donasi darah Anda
+            </p>
             {donorHistories.length > 0 && (
               <p className="text-xs text-blue-600 font-medium mt-2">
                 {donorHistories.length} donasi tercatat
@@ -291,7 +455,7 @@ const PendonorDashboard = () => {
             )}
           </button>
 
-          <button 
+          <button
             onClick={() => setShowScheduleForm(true)}
             className="bg-red-600 hover:bg-red-700 rounded-xl shadow-lg p-6 text-left transition border-2 border-red-700"
           >
@@ -301,7 +465,9 @@ const PendonorDashboard = () => {
               </div>
               <h3 className="text-lg font-bold text-white">Jadwal Donor</h3>
             </div>
-            <p className="text-sm text-red-100">Lihat & atur jadwal donor darah</p>
+            <p className="text-sm text-red-100">
+              Lihat & atur jadwal donor darah
+            </p>
             {upcomingSchedules.length > 0 && (
               <p className="text-xs text-white font-medium mt-2">
                 {upcomingSchedules.length} jadwal aktif
@@ -309,35 +475,48 @@ const PendonorDashboard = () => {
             )}
           </button>
 
-          <button 
+          <button
             onClick={() => setShowRequestForm(true)}
             className="bg-white hover:bg-gray-50 rounded-xl shadow-lg p-6 text-left transition border-2 border-transparent hover:border-red-300"
           >
             <div className="flex items-center gap-3 mb-2">
               <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                <Droplet className="w-6 h-6 text-green-600" fill="currentColor" />
+                <Droplet
+                  className="w-6 h-6 text-green-600"
+                  fill="currentColor"
+                />
               </div>
               <h3 className="text-lg font-bold text-gray-900">Request Darah</h3>
             </div>
-            <p className="text-sm text-gray-600">Ajukan permintaan kebutuhan darah</p>
+            <p className="text-sm text-gray-600">
+              Ajukan permintaan kebutuhan darah
+            </p>
           </button>
         </div>
 
         {/* Blood Stock Display */}
         <div className="bg-white rounded-2xl shadow-xl p-6 mb-8 border-2 border-red-100">
-          <h2 className="text-xl font-bold text-gray-900 mb-6">Stok Darah Tersedia</h2>
-          
+          <h2 className="text-xl font-bold text-gray-900 mb-6">
+            Stok Darah Tersedia
+          </h2>
+
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {bloodStocks.map((stock) => (
               <div
                 key={stock.gol_darah}
-                className={`p-5 rounded-xl border-2 shadow-md transition hover:shadow-lg ${getStockCardClass(stock.status)}`}
+                className={`p-5 rounded-xl border-2 shadow-md transition hover:shadow-lg ${getStockCardClass(
+                  stock.status
+                )}`}
               >
                 <div className="flex items-start justify-between mb-3">
                   <span className="text-2xl font-bold text-gray-900">
                     {stock.gol_darah}
                   </span>
-                  <span className={`text-xs px-2 py-1 rounded-full font-medium border ${getStockBadgeClass(stock.status)}`}>
+                  <span
+                    className={`text-xs px-2 py-1 rounded-full font-medium border ${getStockBadgeClass(
+                      stock.status
+                    )}`}
+                  >
                     {stock.status}
                   </span>
                 </div>
@@ -354,9 +533,11 @@ const PendonorDashboard = () => {
         {myRequests.length > 0 && (
           <div className="bg-white rounded-2xl shadow-xl border-2 border-red-100">
             <div className="p-6 border-b border-gray-100">
-              <h2 className="text-xl font-bold text-gray-900">Riwayat Permintaan Saya</h2>
+              <h2 className="text-xl font-bold text-gray-900">
+                Riwayat Permintaan Saya
+              </h2>
             </div>
-            
+
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead className="bg-gray-50">
@@ -393,7 +574,7 @@ const PendonorDashboard = () => {
                         {request.jumlah_kantong} Kantong
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-600">
-                        {request.keperluan || '-'}
+                        {request.keperluan || "-"}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         {getRequestStatusBadge(request.status)}
@@ -444,30 +625,36 @@ const PendonorDashboard = () => {
 // ==================== Request Blood Modal Component ====================
 const RequestBloodModal = ({ onClose, onSuccess }) => {
   const [formData, setFormData] = useState({
-    nama_pasien: '',
-    gol_darah: '',
+    nama_pasien: "",
+    gol_darah: "",
     jumlah_kantong: 2,
-    keperluan: ''
+    nomor_pemohon: "",
+    keperluan: "",
   });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
-  const bloodTypes = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+  const bloodTypes = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
-    setError('');
+    setError("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    if (!formData.nama_pasien || !formData.gol_darah || !formData.keperluan) {
-      setError('Semua field wajib diisi');
+
+    if (
+      !formData.nama_pasien ||
+      !formData.gol_darah ||
+      !formData.nomor_pemohon ||
+      !formData.keperluan
+    ) {
+      setError("Semua field wajib diisi");
       return;
     }
 
@@ -476,7 +663,7 @@ const RequestBloodModal = ({ onClose, onSuccess }) => {
       await apiService.bloodRequest.create(formData);
       onSuccess();
     } catch (err) {
-      setError(err.response?.data?.detail || 'Gagal membuat permintaan');
+      setError(err.response?.data?.detail || "Gagal membuat permintaan");
     } finally {
       setLoading(false);
     }
@@ -537,7 +724,9 @@ const RequestBloodModal = ({ onClose, onSuccess }) => {
                 >
                   <option value="">Pilih golongan darah</option>
                   {bloodTypes.map((type) => (
-                    <option key={type} value={type}>{type}</option>
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -558,6 +747,22 @@ const RequestBloodModal = ({ onClose, onSuccess }) => {
                   required
                 />
               </div>
+
+              {/* Nomor Pemohon */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Nomor Pemohon
+                </label>
+                <input
+                  type="text"
+                  name="nomor_pemohon"
+                  value={formData.nomor_pemohon}
+                  onChange={handleChange}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent bg-gray-50"
+                  placeholder="Masukkan nomor pemohon"
+                  required
+                />
+              </div>
             </div>
 
             {/* Right Column */}
@@ -571,9 +776,9 @@ const RequestBloodModal = ({ onClose, onSuccess }) => {
                   name="keperluan"
                   value={formData.keperluan}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none bg-gray-50 h-[calc(100%-2rem)]"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none bg-gray-50"
                   placeholder="Jelaskan keperluan darah..."
-                  rows="8"
+                  rows="14"
                   required
                 />
               </div>
@@ -593,7 +798,7 @@ const RequestBloodModal = ({ onClose, onSuccess }) => {
                   <span>Mengirim...</span>
                 </>
               ) : (
-                'Submit Request'
+                "Submit Request"
               )}
             </button>
           </div>
@@ -605,64 +810,103 @@ const RequestBloodModal = ({ onClose, onSuccess }) => {
 
 // ==================== Schedule Donor Modal Component ====================
 const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
-  const [viewMode, setViewMode] = useState('list'); // 'list' or 'create'
+  const [viewMode, setViewMode] = useState("list");
   const [selectedDate, setSelectedDate] = useState(null);
-  const [selectedTime, setSelectedTime] = useState('09:00');
+  const [selectedTime, setSelectedTime] = useState("09:00");
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   const formatDate = (dateString) => {
-    if (!dateString) return '-';
+    if (!dateString) return "-";
     const date = new Date(dateString);
     const months = [
-      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+      "Januari",
+      "Februari",
+      "Maret",
+      "April",
+      "Mei",
+      "Juni",
+      "Juli",
+      "Agustus",
+      "September",
+      "Oktober",
+      "November",
+      "Desember",
     ];
     return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
   };
 
   const formatTime = (dateString) => {
-    if (!dateString) return '';
+    if (!dateString) return "";
     const date = new Date(dateString);
-    return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   };
 
   const handleDeleteSchedule = async (scheduleId) => {
-    if (!confirm('Apakah Anda yakin ingin membatalkan jadwal ini?')) {
+    if (!confirm("Apakah Anda yakin ingin membatalkan jadwal ini?")) {
       return;
     }
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/donor-schedules/${scheduleId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
+      const response = await fetch(
+        `${
+          import.meta.env.VITE_API_URL || "http://localhost:8000"
+        }/api/donor-schedules/${scheduleId}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+          },
         }
-      });
+      );
 
       if (response.ok) {
         onSuccess();
       } else {
-        alert('Gagal membatalkan jadwal');
+        alert("Gagal membatalkan jadwal");
       }
     } catch (err) {
-      console.error('Error deleting schedule:', err);
-      alert('Gagal membatalkan jadwal');
+      console.error("Error deleting schedule:", err);
+      alert("Gagal membatalkan jadwal");
     }
   };
 
   const timeSlots = [
-    '09:00', '09:30', '10:00', '10:30', '11:00', '11:30',
-    '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00'
+    "09:00",
+    "09:30",
+    "10:00",
+    "10:30",
+    "11:00",
+    "11:30",
+    "12:00",
+    "12:30",
+    "13:00",
+    "13:30",
+    "14:00",
+    "14:30",
+    "15:00",
   ];
 
   const monthNames = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    "Januari",
+    "Februari",
+    "Maret",
+    "April",
+    "Mei",
+    "Juni",
+    "Juli",
+    "Agustus",
+    "September",
+    "Oktober",
+    "November",
+    "Desember",
   ];
 
-  const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Thu', 'Fri', 'Sab'];
+  const dayNames = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 
   const getDaysInMonth = (date) => {
     const year = date.getFullYear();
@@ -676,53 +920,66 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
   };
 
   const handleDateSelect = (day) => {
-    const date = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day);
+    const date = new Date(
+      currentMonth.getFullYear(),
+      currentMonth.getMonth(),
+      day
+    );
     setSelectedDate(date);
-    setError('');
+    setError("");
   };
 
   const handlePrevMonth = () => {
-    setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1));
+    setCurrentMonth(
+      new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1)
+    );
   };
 
   const handleNextMonth = () => {
-    setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1));
+    setCurrentMonth(
+      new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1)
+    );
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!selectedDate) {
-      setError('Silakan pilih tanggal donor');
+      setError("Silakan pilih tanggal donor");
       return;
     }
 
     setLoading(true);
     try {
-      const datetimeString = `${selectedDate.toISOString().split('T')[0]}T${selectedTime}:00`;
-      
-      // Call the correct API endpoint for creating donor schedule
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/donor-schedules`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: JSON.stringify({
-          tanggal_donor: datetimeString,
-          lokasi: 'RS Sentra Medika Minahasa Utara',
-          catatan: ''
-        })
-      });
+      const localDate = selectedDate.toLocaleDateString("en-CA");
+      const datetimeString = `${localDate}T${selectedTime}:00`;
+
+      const response = await fetch(
+        `${
+          import.meta.env.VITE_API_URL || "http://localhost:8000"
+        }/api/donor-schedules`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+          },
+          body: JSON.stringify({
+            tanggal_donor: datetimeString,
+            lokasi: "RS Sentra Medika Minahasa Utara",
+            catatan: "",
+          }),
+        }
+      );
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.detail || 'Gagal membuat jadwal');
+        throw new Error(errorData.detail || "Gagal membuat jadwal");
       }
 
       onSuccess();
     } catch (err) {
-      setError(err.message || 'Gagal membuat jadwal');
+      setError(err.message || "Gagal membuat jadwal");
     } finally {
       setLoading(false);
     }
@@ -734,33 +991,36 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
     today.setHours(0, 0, 0, 0);
     const days = [];
 
-    // Empty cells before first day
     for (let i = 0; i < startingDayOfWeek; i++) {
       days.push(<div key={`empty-${i}`} className="h-12"></div>);
     }
 
-    // Days of month
     for (let day = 1; day <= daysInMonth; day++) {
-      const date = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day);
+      const date = new Date(
+        currentMonth.getFullYear(),
+        currentMonth.getMonth(),
+        day
+      );
       date.setHours(0, 0, 0, 0);
-      
+
       const isPast = date < today;
       const isSunday = date.getDay() === 0;
-      const isSelected = selectedDate && date.toDateString() === selectedDate.toDateString();
+      const isSelected =
+        selectedDate && date.toDateString() === selectedDate.toDateString();
       const isToday = date.toDateString() === today.toDateString();
 
-      let buttonClass = 'h-12 rounded-lg text-base font-medium transition ';
-      
+      let buttonClass = "h-12 rounded-lg text-base font-medium transition ";
+
       if (isSelected) {
-        buttonClass += 'bg-blue-400 text-white';
+        buttonClass += "bg-blue-400 text-white";
       } else if (isSunday) {
-        buttonClass += 'text-red-500 cursor-not-allowed';
+        buttonClass += "text-red-500 cursor-not-allowed";
       } else if (isPast) {
-        buttonClass += 'text-gray-300 cursor-not-allowed';
+        buttonClass += "text-gray-300 cursor-not-allowed";
       } else if (isToday) {
-        buttonClass += 'text-red-500 hover:bg-gray-100';
+        buttonClass += "text-red-500 hover:bg-gray-100";
       } else {
-        buttonClass += 'text-gray-900 hover:bg-gray-100';
+        buttonClass += "text-gray-900 hover:bg-gray-100";
       }
 
       days.push(
@@ -782,10 +1042,9 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
       <div className="bg-gray-200 rounded-3xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-8">
-        {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-3xl font-bold text-gray-900">
-            {viewMode === 'list' ? 'Jadwal Donor Saya' : 'Buat Jadwal Donor'}
+            {viewMode === "list" ? "Jadwal Donor Saya" : "Buat Jadwal Donor"}
           </h2>
           <button
             onClick={onClose}
@@ -795,19 +1054,21 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
           </button>
         </div>
 
-        {viewMode === 'list' ? (
-          /* List View */
+        {viewMode === "list" ? (
           <div>
-            {/* Schedules List */}
             {schedules.length === 0 ? (
               <div className="bg-white rounded-2xl shadow-lg p-12 text-center">
                 <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Calendar className="w-12 h-12 text-gray-300" />
                 </div>
-                <h4 className="text-xl font-bold text-gray-900 mb-2">Belum Ada Jadwal</h4>
-                <p className="text-gray-600 mb-6">Anda belum memiliki jadwal donor aktif</p>
+                <h4 className="text-xl font-bold text-gray-900 mb-2">
+                  Belum Ada Jadwal
+                </h4>
+                <p className="text-gray-600 mb-6">
+                  Anda belum memiliki jadwal donor aktif
+                </p>
                 <button
-                  onClick={() => setViewMode('create')}
+                  onClick={() => setViewMode("create")}
                   className="px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold transition"
                 >
                   Buat Jadwal Baru
@@ -842,7 +1103,8 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
                           {schedule.catatan && (
                             <div className="mt-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
                               <p className="text-sm text-gray-700">
-                                <span className="font-medium">Catatan:</span> {schedule.catatan}
+                                <span className="font-medium">Catatan:</span>{" "}
+                                {schedule.catatan}
                               </p>
                             </div>
                           )}
@@ -858,10 +1120,9 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
                     </div>
                   </div>
                 ))}
-                
-                {/* Add New Schedule Button */}
+
                 <button
-                  onClick={() => setViewMode('create')}
+                  onClick={() => setViewMode("create")}
                   className="w-full py-4 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold text-lg transition flex items-center justify-center gap-2"
                 >
                   <Calendar className="w-5 h-5" />
@@ -871,12 +1132,11 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
             )}
           </div>
         ) : (
-          /* Create View - Calendar */
           <div className="bg-white rounded-2xl shadow-lg p-6">
-            {/* Month Navigation */}
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-xl font-bold text-gray-900">
-                {monthNames[currentMonth.getMonth()]} {currentMonth.getFullYear()}
+                {monthNames[currentMonth.getMonth()]}{" "}
+                {currentMonth.getFullYear()}
               </h3>
               <div className="flex gap-2">
                 <button
@@ -896,21 +1156,21 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
               </div>
             </div>
 
-            {/* Day names */}
             <div className="grid grid-cols-7 gap-2 mb-2">
               {dayNames.map((day) => (
-                <div key={day} className="text-center text-sm font-medium text-gray-600 h-8 flex items-center justify-center">
+                <div
+                  key={day}
+                  className="text-center text-sm font-medium text-gray-600 h-8 flex items-center justify-center"
+                >
                   {day}
                 </div>
               ))}
             </div>
 
-            {/* Calendar grid */}
             <div className="grid grid-cols-7 gap-2 mb-6">
               {renderCalendar()}
             </div>
 
-            {/* Time Selection */}
             <div className="mb-6">
               <label className="block text-base font-semibold text-gray-900 mb-3">
                 Waktu
@@ -921,19 +1181,19 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-base"
               >
                 {timeSlots.map((time) => (
-                  <option key={time} value={time}>{time}</option>
+                  <option key={time} value={time}>
+                    {time}
+                  </option>
                 ))}
               </select>
             </div>
 
-            {/* Error Message */}
             {error && (
               <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
                 <p className="text-sm text-red-800">{error}</p>
               </div>
             )}
 
-            {/* Submit Button */}
             <button
               type="button"
               onClick={handleSubmit}
@@ -946,17 +1206,18 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
                   Membuat Jadwal...
                 </span>
               ) : (
-                'Buat Jadwal'
+                "Buat Jadwal"
               )}
             </button>
 
-            {/* Cancel Button */}
             <button
               type="button"
-              onClick={() => schedules.length > 0 ? setViewMode('list') : onClose()}
+              onClick={() =>
+                schedules.length > 0 ? setViewMode("list") : onClose()
+              }
               className="w-full mt-3 py-3 text-gray-600 hover:text-gray-900 font-medium transition"
             >
-              {schedules.length > 0 ? 'Kembali' : 'Batal'}
+              {schedules.length > 0 ? "Kembali" : "Batal"}
             </button>
           </div>
         )}
@@ -968,57 +1229,75 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
 // ==================== Donor History Modal Component ====================
 const DonorHistoryModal = ({ histories, onClose }) => {
   const formatDate = (dateString) => {
-    if (!dateString) return '-';
+    if (!dateString) return "-";
     const date = new Date(dateString);
     const months = [
-      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+      "Januari",
+      "Februari",
+      "Maret",
+      "April",
+      "Mei",
+      "Juni",
+      "Juli",
+      "Agustus",
+      "September",
+      "Oktober",
+      "November",
+      "Desember",
     ];
     return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
   };
 
   const formatTime = (dateString) => {
-    if (!dateString) return '';
+    if (!dateString) return "";
     const date = new Date(dateString);
-    return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   };
 
   const getStatusBadge = (status) => {
-    const statusStr = typeof status === 'string' ? status : status?.toString() || '';
-    
-    if (statusStr === 'Selesai' || statusStr === 'selesai') {
-      return 'bg-green-100 text-green-800 border-green-300';
-    } else if (statusStr === 'Siap Donor' || statusStr === 'siap_donor') {
-      return 'bg-blue-100 text-blue-800 border-blue-300';
-    } else if (statusStr === 'Dibatalkan' || statusStr === 'dibatalkan') {
-      return 'bg-red-100 text-red-800 border-red-300';
+    const statusStr =
+      typeof status === "string" ? status : status?.toString() || "";
+
+    if (statusStr === "Selesai" || statusStr === "selesai") {
+      return "bg-green-100 text-green-800 border-green-300";
+    } else if (statusStr === "Siap Donor" || statusStr === "siap_donor") {
+      return "bg-blue-100 text-blue-800 border-blue-300";
+    } else if (statusStr === "Dibatalkan" || statusStr === "dibatalkan") {
+      return "bg-red-100 text-red-800 border-red-300";
     }
-    return 'bg-gray-100 text-gray-800 border-gray-300';
+    return "bg-gray-100 text-gray-800 border-gray-300";
   };
 
   const getStatusText = (status) => {
-    const statusStr = typeof status === 'string' ? status : status?.toString() || '';
-    
-    if (statusStr === 'Selesai' || statusStr === 'selesai') return 'Selesai';
-    if (statusStr === 'Siap Donor' || statusStr === 'siap_donor') return 'Siap Donor';
-    if (statusStr === 'Dibatalkan' || statusStr === 'dibatalkan') return 'Dibatalkan';
+    const statusStr =
+      typeof status === "string" ? status : status?.toString() || "";
+
+    if (statusStr === "Selesai" || statusStr === "selesai") return "Selesai";
+    if (statusStr === "Siap Donor" || statusStr === "siap_donor")
+      return "Siap Donor";
+    if (statusStr === "Dibatalkan" || statusStr === "dibatalkan")
+      return "Dibatalkan";
     return statusStr;
   };
 
-  const completedCount = histories.filter(h => {
-    const status = typeof h.status === 'string' ? h.status : h.status?.toString() || '';
-    return status === 'Selesai' || status === 'selesai';
+  const completedCount = histories.filter((h) => {
+    const status =
+      typeof h.status === "string" ? h.status : h.status?.toString() || "";
+    return status === "Selesai" || status === "selesai";
   }).length;
 
-  const cancelledCount = histories.filter(h => {
-    const status = typeof h.status === 'string' ? h.status : h.status?.toString() || '';
-    return status === 'Dibatalkan' || status === 'dibatalkan';
+  const cancelledCount = histories.filter((h) => {
+    const status =
+      typeof h.status === "string" ? h.status : h.status?.toString() || "";
+    return status === "Dibatalkan" || status === "dibatalkan";
   }).length;
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
       <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-        {/* Header */}
         <div className="p-6 border-b border-gray-200 flex items-center justify-between bg-gradient-to-r from-red-500 to-red-600">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center">
@@ -1037,43 +1316,56 @@ const DonorHistoryModal = ({ histories, onClose }) => {
           </button>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-6">
           {histories.length === 0 ? (
             <div className="text-center py-16">
               <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
                 <FileText className="w-12 h-12 text-gray-300" />
               </div>
-              <h4 className="text-xl font-bold text-gray-900 mb-2">Belum Ada Riwayat</h4>
-              <p className="text-gray-600">Anda belum memiliki riwayat donasi darah</p>
+              <h4 className="text-xl font-bold text-gray-900 mb-2">
+                Belum Ada Riwayat
+              </h4>
+              <p className="text-gray-600">
+                Anda belum memiliki riwayat donasi darah
+              </p>
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Summary Card */}
               <div className="bg-gradient-to-r from-red-50 to-red-100 rounded-xl p-6 border-2 border-red-200">
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   <div className="text-center">
-                    <p className="text-sm text-red-600 font-medium mb-1">Total Riwayat</p>
-                    <p className="text-3xl font-bold text-red-700">{histories.length}</p>
+                    <p className="text-sm text-red-600 font-medium mb-1">
+                      Total Riwayat
+                    </p>
+                    <p className="text-3xl font-bold text-red-700">
+                      {histories.length}
+                    </p>
                   </div>
                   <div className="text-center">
-                    <p className="text-sm text-green-600 font-medium mb-1">Selesai</p>
-                    <p className="text-3xl font-bold text-green-600">{completedCount}</p>
+                    <p className="text-sm text-green-600 font-medium mb-1">
+                      Selesai
+                    </p>
+                    <p className="text-3xl font-bold text-green-600">
+                      {completedCount}
+                    </p>
                   </div>
                   <div className="text-center">
-                    <p className="text-sm text-gray-600 font-medium mb-1">Dibatalkan</p>
-                    <p className="text-3xl font-bold text-gray-600">{cancelledCount}</p>
+                    <p className="text-sm text-gray-600 font-medium mb-1">
+                      Dibatalkan
+                    </p>
+                    <p className="text-3xl font-bold text-gray-600">
+                      {cancelledCount}
+                    </p>
                   </div>
                 </div>
               </div>
 
-              {/* History List */}
               <div className="space-y-3">
                 {histories.map((history, index) => {
                   const statusStr = getStatusText(history.status);
-                  const isCompleted = statusStr === 'Selesai';
-                  const isCancelled = statusStr === 'Dibatalkan';
-                  
+                  const isCompleted = statusStr === "Selesai";
+                  const isCancelled = statusStr === "Dibatalkan";
+
                   return (
                     <div
                       key={history.id}
@@ -1081,26 +1373,42 @@ const DonorHistoryModal = ({ histories, onClose }) => {
                     >
                       <div className="flex items-start justify-between mb-3">
                         <div className="flex items-start gap-4">
-                          {/* Number Badge */}
-                          <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
-                            isCompleted ? 'bg-green-100' : isCancelled ? 'bg-red-100' : 'bg-gray-100'
-                          }`}>
-                            <span className={`font-bold text-sm ${
-                              isCompleted ? 'text-green-600' : isCancelled ? 'text-red-600' : 'text-gray-600'
-                            }`}>{histories.length - index}</span>
+                          <div
+                            className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
+                              isCompleted
+                                ? "bg-green-100"
+                                : isCancelled
+                                ? "bg-red-100"
+                                : "bg-gray-100"
+                            }`}
+                          >
+                            <span
+                              className={`font-bold text-sm ${
+                                isCompleted
+                                  ? "text-green-600"
+                                  : isCancelled
+                                  ? "text-red-600"
+                                  : "text-gray-600"
+                              }`}
+                            >
+                              {histories.length - index}
+                            </span>
                           </div>
-                          
-                          {/* Info */}
+
                           <div className="flex-1">
                             <div className="flex items-center gap-3 mb-2">
                               <h4 className="text-lg font-bold text-gray-900">
                                 {formatDate(history.tanggal_donor)}
                               </h4>
-                              <span className={`px-3 py-1 rounded-full text-xs font-medium border ${getStatusBadge(history.status)}`}>
+                              <span
+                                className={`px-3 py-1 rounded-full text-xs font-medium border ${getStatusBadge(
+                                  history.status
+                                )}`}
+                              >
                                 {statusStr}
                               </span>
                             </div>
-                            
+
                             <div className="space-y-1">
                               <div className="flex items-center gap-2 text-sm text-gray-600">
                                 <Clock className="w-4 h-4" />
@@ -1115,14 +1423,14 @@ const DonorHistoryModal = ({ histories, onClose }) => {
                             {history.catatan && (
                               <div className="mt-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
                                 <p className="text-sm text-gray-700">
-                                  <span className="font-medium">Catatan:</span> {history.catatan}
+                                  <span className="font-medium">Catatan:</span>{" "}
+                                  {history.catatan}
                                 </p>
                               </div>
                             )}
                           </div>
                         </div>
 
-                        {/* Icon */}
                         <div className="flex-shrink-0">
                           {isCompleted ? (
                             <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
@@ -1147,7 +1455,6 @@ const DonorHistoryModal = ({ histories, onClose }) => {
           )}
         </div>
 
-        {/* Footer */}
         <div className="p-6 border-t border-gray-200 bg-gray-50">
           <button
             onClick={onClose}

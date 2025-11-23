@@ -4,58 +4,70 @@
  * src/pages/Register.jsx
  */
 
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { AlertCircle, Eye, EyeOff, Heart, Mail, Lock, User, Phone, MapPin, Droplet } from 'lucide-react';
-import apiService from '../services/api';
+import React, { useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
+import {
+  AlertCircle,
+  Eye,
+  EyeOff,
+  Heart,
+  Mail,
+  Lock,
+  User,
+  Phone,
+  MapPin,
+  Droplet,
+} from "lucide-react";
+import apiService from "../services/api";
 
 const Register = () => {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
-    nama: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-    role: 'pendonor',
-    gol_darah: '',
-    no_telepon: '',
-    alamat: ''
+    nama: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+    role: "pendonor",
+    gender: "",
+    gol_darah: "",
+    no_telepon: "",
+    alamat: "",
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
 
-  const bloodTypes = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+  const bloodTypes = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
   const roles = [
-    { value: 'pendonor', label: 'Pendonor (Donor Darah)' },
-    { value: 'pemohon', label: 'Pemohon (Membutuhkan Darah)' }
+    { value: "pendonor", label: "Pendonor (Donor Darah)" },
+    { value: "pemohon", label: "Pemohon (Membutuhkan Darah)" },
   ];
 
   const handleChange = (e) => {
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value
+      [e.target.name]: e.target.value,
     });
-    setError('');
+    setError("");
   };
 
   const validateForm = () => {
     if (!formData.nama || !formData.email || !formData.password) {
-      setError('Semua field wajib diisi');
+      setError("Semua field wajib diisi");
       return false;
     }
     if (formData.password.length < 6) {
-      setError('Password minimal 6 karakter');
+      setError("Password minimal 6 karakter");
       return false;
     }
     if (formData.password !== formData.confirmPassword) {
-      setError('Password dan konfirmasi password tidak cocok');
+      setError("Password dan konfirmasi password tidak cocok");
       return false;
     }
-    if (formData.role === 'pendonor' && !formData.gol_darah) {
-      setError('Golongan darah wajib diisi untuk pendonor');
+    if (formData.role === "pendonor" && !formData.gol_darah) {
+      setError("Golongan darah wajib diisi untuk pendonor");
       return false;
     }
     return true;
@@ -63,7 +75,7 @@ const Register = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    setError("");
 
     if (!validateForm()) return;
 
@@ -75,20 +87,23 @@ const Register = () => {
         email: formData.email,
         password: formData.password,
         role: formData.role,
-        gol_darah: formData.role === 'pendonor' ? formData.gol_darah : null,
+        gender: formData.gender,
+        gol_darah: formData.role === "pendonor" ? formData.gol_darah : null,
         no_telepon: formData.no_telepon || null,
-        alamat: formData.alamat || null
+        alamat: formData.alamat || null,
+        
       };
 
       const response = await apiService.auth.register(registerData);
-      console.log('Registrasi berhasil:', response);
-      
+      console.log("Registrasi berhasil:", response);
+
       setSuccess(true);
       setTimeout(() => {
-        navigate('/login');
+        navigate("/login");
       }, 2000);
     } catch (err) {
-      const errorMessage = err.response?.data?.detail || 'Gagal mendaftar. Coba lagi.';
+      const errorMessage =
+        err.response?.data?.detail || "Gagal mendaftar. Coba lagi.";
       setError(errorMessage);
     } finally {
       setLoading(false);
@@ -103,8 +118,12 @@ const Register = () => {
           <div className="inline-flex items-center justify-center w-16 h-16 bg-red-600 rounded-full mb-4">
             <Heart className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Daftar Akun Baru</h1>
-          <p className="text-gray-600">Bergabunglah dalam gerakan donor darah</p>
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">
+            Daftar Akun Baru
+          </h1>
+          <p className="text-gray-600">
+            Bergabunglah dalam gerakan donor darah
+          </p>
         </div>
 
         {/* Register Form Card */}
@@ -112,7 +131,9 @@ const Register = () => {
           {/* Success Message */}
           {success && (
             <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
-              <p className="text-green-800 font-medium">✓ Registrasi berhasil! Mengarahkan ke halaman login...</p>
+              <p className="text-green-800 font-medium">
+                ✓ Registrasi berhasil! Mengarahkan ke halaman login...
+              </p>
             </div>
           )}
 
@@ -126,7 +147,7 @@ const Register = () => {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Role Selection */}
-            <div>
+            {/* <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Daftar Sebagai <span className="text-red-600">*</span>
               </label>
@@ -152,7 +173,7 @@ const Register = () => {
                   </label>
                 ))}
               </div>
-            </div>
+            </div> */}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* Nama */}
@@ -201,7 +222,7 @@ const Register = () => {
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
                   <input
-                    type={showPassword ? 'text' : 'password'}
+                    type={showPassword ? "text" : "password"}
                     name="password"
                     value={formData.password}
                     onChange={handleChange}
@@ -214,7 +235,11 @@ const Register = () => {
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                   >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    {showPassword ? (
+                      <EyeOff className="w-5 h-5" />
+                    ) : (
+                      <Eye className="w-5 h-5" />
+                    )}
                   </button>
                 </div>
               </div>
@@ -227,7 +252,7 @@ const Register = () => {
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
                   <input
-                    type={showConfirmPassword ? 'text' : 'password'}
+                    type={showConfirmPassword ? "text" : "password"}
                     name="confirmPassword"
                     value={formData.confirmPassword}
                     onChange={handleChange}
@@ -240,13 +265,17 @@ const Register = () => {
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                   >
-                    {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    {showConfirmPassword ? (
+                      <EyeOff className="w-5 h-5" />
+                    ) : (
+                      <Eye className="w-5 h-5" />
+                    )}
                   </button>
                 </div>
               </div>
 
               {/* Golongan Darah (Only for Pendonor) */}
-              {formData.role === 'pendonor' && (
+              {formData.role === "pendonor" && (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Golongan Darah <span className="text-red-600">*</span>
@@ -258,11 +287,13 @@ const Register = () => {
                       value={formData.gol_darah}
                       onChange={handleChange}
                       className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent transition appearance-none bg-white"
-                      required={formData.role === 'pendonor'}
+                      required={formData.role === "pendonor"}
                     >
                       <option value="">Pilih golongan darah</option>
                       {bloodTypes.map((type) => (
-                        <option key={type} value={type}>{type}</option>
+                        <option key={type} value={type}>
+                          {type}
+                        </option>
                       ))}
                     </select>
                   </div>
@@ -306,6 +337,29 @@ const Register = () => {
               </div>
             </div>
 
+            {/* Gender */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Jenis Kelamin <span className="text-red-600">*</span>
+              </label>
+              <div className="relative">
+                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <select
+                  name="gender"
+                  value={formData.gender}
+                  onChange={handleChange}
+                  className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-lg 
+                     focus:ring-2 focus:ring-red-500 focus:border-transparent transition appearance-none bg-white"
+                  required
+                >
+                  <option value="">Pilih jenis kelamin</option>
+                  <option value="Laki-laki">Laki-laki</option>
+                  <option value="Perempuan">Perempuan</option>
+                </select>
+              </div>
+            </div>
+
+
             {/* Submit Button */}
             <button
               type="submit"
@@ -318,7 +372,7 @@ const Register = () => {
                   <span>Mendaftar...</span>
                 </>
               ) : (
-                'Daftar Sekarang'
+                "Daftar Sekarang"
               )}
             </button>
           </form>
@@ -326,8 +380,11 @@ const Register = () => {
           {/* Login Link */}
           <div className="mt-6 text-center">
             <p className="text-gray-600">
-              Sudah punya akun?{' '}
-              <Link to="/login" className="text-red-600 hover:text-red-700 font-medium">
+              Sudah punya akun?{" "}
+              <Link
+                to="/login"
+                className="text-red-600 hover:text-red-700 font-medium"
+              >
                 Masuk di sini
               </Link>
             </p>
