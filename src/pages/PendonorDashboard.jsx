@@ -563,7 +563,7 @@ const PendonorDashboard = () => {
                   {myRequests.map((request) => (
                     <tr key={request.id} className="hover:bg-gray-50">
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {formatDate(request.tanggal_permintaan)}
+                        {formatDate(request.tanggal_request)}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className="px-2 py-1 bg-red-100 text-red-800 rounded-full text-sm font-medium">
@@ -1137,7 +1137,9 @@ const ScheduleDonorModal = ({ schedules, onClose, onSuccess }) => {
           <div className="bg-white rounded-2xl shadow-lg p-6">
             <div className="mb-4 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
               <p className="text-sm text-blue-800">
-                <span className="font-bold">💡 Info:</span> Anda dapat memilih tanggal masa lalu untuk mencatat riwayat donor sebelumnya. Jadwal di masa lalu akan otomatis berstatus "Selesai".
+                <span className="font-bold">💡 Info:</span> Anda dapat memilih
+                tanggal masa lalu untuk mencatat riwayat donor sebelumnya.
+                Jadwal di masa lalu akan otomatis berstatus "Selesai".
               </p>
             </div>
 
